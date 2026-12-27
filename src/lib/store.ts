@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { LayerSpec, RunOutcome } from "@/workers/pyodide.worker";
 import type { HeatmapView } from "@/lib/geoResult";
+import { JTC_DEFAULTS, type JtcModel, type JtcParams, type ModelFamily } from "@/lib/jtcModels";
 
 export type RunResult = Extract<RunOutcome, { status: "done" }>;
 
@@ -49,6 +50,9 @@ export interface AnalysisParams {
   // Outer bounding-box padding as a percentage per side.
   // Ignored when a custom grid is loaded.
   aoiPaddingPct: number;
+  // Which JTC function to use when the model family is "jtc".
+  jtcModel: JtcModel;
+  jtc: JtcParams;
   f: number;
   g: number;
   k: number;
@@ -77,6 +81,8 @@ export const DEFAULT_PARAMS: AnalysisParams = {
   cellsX: 200,
   cellsY: 200,
   aoiPaddingPct: 10,
+  jtcModel: "jtc_negative_exponential",
+  jtc: JTC_DEFAULTS,
   f: 1.2,
   g: 1.2,
   k: 1.0,
@@ -108,6 +114,9 @@ interface AppState {
   anchorFileBytes: Uint8Array | null;
   gridFileName: string | null;
   gridFileBytes: Uint8Array | null;
+  // Kept out of `params`: ParamsForm writes its whole form state back into
+  // `params` on every edit and would undo a choice made in ModelSelector.
+  modelFamily: ModelFamily;
   params: AnalysisParams;
   layers: LayerEntry[];
   status: RunStatus;
@@ -134,6 +143,7 @@ interface AppState {
   clearAnchorFile: () => void;
   setGridFile: (fileName: string, bytes: Uint8Array) => void;
   clearGridFile: () => void;
+  setModelFamily: (family: ModelFamily) => void;
   setParams: (patch: Partial<AnalysisParams>) => void;
   addLayer: (layer: LayerSpec) => void;
   removeLayer: (id: string) => void;
@@ -166,6 +176,7 @@ export const useAppStore = create<AppState>((set) => ({
   anchorFileBytes: null,
   gridFileName: null,
   gridFileBytes: null,
+  modelFamily: "rossmo",
   params: DEFAULT_PARAMS,
   layers: [],
   status: "idle",
@@ -192,6 +203,7 @@ export const useAppStore = create<AppState>((set) => ({
   clearAnchorFile: () => set({ anchorFileName: null, anchorFileBytes: null }),
   setGridFile: (fileName, bytes) => set({ gridFileName: fileName, gridFileBytes: bytes }),
   clearGridFile: () => set({ gridFileName: null, gridFileBytes: null }),
+  setModelFamily: (modelFamily) => set({ modelFamily }),
   setParams: (patch) => set((s) => ({ params: { ...s.params, ...patch } })),
   addLayer: (layer) =>
     set((s) => ({ layers: [...s.layers, { id: String(nextLayerId++), layer }] })),

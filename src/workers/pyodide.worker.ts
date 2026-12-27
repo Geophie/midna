@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import * as Comlink from "comlink";
+import type { JtcParams, ModelId } from "@/lib/jtcModels";
 
 interface PyodideFS {
   mkdirTree(path: string): void;
@@ -38,6 +39,7 @@ const CORE_FILES = [
   "evaluation.py",
   "crs.py",
   "stats.py",
+  "jtc.py",
 ] as const;
 
 interface PyodideEngine {
@@ -175,6 +177,9 @@ export interface RunParams {
   cellsX: number;
   cellsY: number;
   aoiPaddingPct: number;
+  model: ModelId;
+  // Read only by JTC models; f, g, k, B and engine only by Rossmo.
+  jtc: JtcParams;
   f: number;
   g: number;
   k: number;
@@ -242,7 +247,11 @@ export interface BoundaryDiagnostics {
 export type RunOutcome =
   | {
     status: "done";
-    b: number;
+    model: ModelId;
+    // Parameters the run used, for the selected JTC model only.
+    jtcParams: Partial<JtcParams> | null;
+    // Rossmo buffer zone; null for JTC models, which have none.
+    b: number | null;
     nCells: number;
     cellsX: number | null;
     cellsY: number | null;
@@ -382,6 +391,8 @@ json.dumps(inspect_analysis_crs(${JSON.stringify(crs)}))
       cells_x: params.cellsX,
       cells_y: params.cellsY,
       aoi_padding_pct: params.aoiPaddingPct,
+      model: params.model,
+      jtc: params.jtc,
       f: params.f,
       g: params.g,
       k: params.k,
@@ -418,7 +429,9 @@ json.dumps(inspect_analysis_crs(${JSON.stringify(crs)}))
         | { status: "cancelled" }
         | {
           status: "done";
-          b: number;
+          model: ModelId;
+          jtc_params?: Partial<JtcParams>;
+          b?: number;
           n_cells: number;
           cells_x: number | null;
           cells_y: number | null;
@@ -447,7 +460,9 @@ json.dumps(inspect_analysis_crs(${JSON.stringify(crs)}))
       }
       return {
         status: "done",
-        b: result.b,
+        model: result.model,
+        jtcParams: result.jtc_params ?? null,
+        b: result.b ?? null,
         nCells: result.n_cells,
         cellsX: result.cells_x,
         cellsY: result.cells_y,

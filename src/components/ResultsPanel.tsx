@@ -51,11 +51,11 @@ export function ResultsPanel() {
   return (
     <div className="flex flex-col gap-3 text-sm">
       <p className="text-foreground-muted">
-        {t("results_summary", {
+        {t(result.b === null ? "results_summary_no_b" : "results_summary", {
           crimes: result.nCrimes,
           outliersClause,
           cells: result.nCells,
-          b: result.b.toFixed(4),
+          b: result.b?.toFixed(4) ?? "",
         })}
       </p>
 

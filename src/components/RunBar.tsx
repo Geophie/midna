@@ -54,7 +54,7 @@ export function RunBar({
             </button>
             <button
               type="button"
-              onClick={() => exportGeoJson(result.baselineGeoJson, "rossmo_baseline.geojson")}
+              onClick={() => exportGeoJson(result.baselineGeoJson, `${result.model}_baseline.geojson`)}
               className="rounded-full border border-border px-4 py-2 text-sm text-foreground transition-opacity"
             >
               {t("btn_export_baseline_geojson")}
@@ -62,7 +62,7 @@ export function RunBar({
             {result.enhancedGeoJson && (
               <button
                 type="button"
-                onClick={() => exportGeoJson(result.enhancedGeoJson!, "rossmo_enhanced.geojson")}
+                onClick={() => exportGeoJson(result.enhancedGeoJson!, `${result.model}_enhanced.geojson`)}
                 className="rounded-full border border-border px-4 py-2 text-sm text-foreground transition-opacity"
               >
                 {t("btn_export_enhanced_geojson")}

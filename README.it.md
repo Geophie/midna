@@ -8,9 +8,9 @@
 
 🇬🇧 [English version](README.md)
 
-Applicazione web per il *Criminal Geographic Targeting* (CGT) basato sul modello di Rossmo, con livelli spaziali ambientali e di uso del suolo opzionali.
+Applicazione web di *geographic profiling* che implementa il modello *Criminal Geographic Targeting* (CGT) di Rossmo e cinque funzioni di distanza *Journey-to-Crime* (JTC), con layer ambientali e di uso del suolo opzionali.
 
-MIDNA genera una superficie di priorità geografica a partire dalle localizzazioni dei crimini, evidenziando le aree in cui è più probabile si trovi il punto di ancoraggio dell'autore. Il modello CGT di base può essere arricchito con informazioni spaziali quali altimetria, zone di inclusione e zone di esclusione.
+MIDNA genera una superficie di priorità geografica a partire dai luoghi del crimine, evidenziando le aree in cui è più probabile si trovi l'anchor point dell'autore. La superficie baseline, calcolata con il CGT o con il JTC, può essere arricchita con informazioni spaziali quali altimetria, zone di inclusione e zone di esclusione.
 
 L'intera analisi viene eseguita nel browser tramite [Pyodide](https://pyodide.org/): i dati caricati restano sul dispositivo dell'utente e non vengono inviati a un backend applicativo.
 
@@ -24,26 +24,32 @@ L'applicazione include una **Guida** integrata (tab Guida) con la documentazione
 
 ## Funzionalità
 
-1. Caricamento delle localizzazioni dei crimini da CSV.
+1. Caricamento dei luoghi del crimine da CSV.
 2. Definizione dell'area di interesse (AOI) e generazione automatica, o caricamento, della griglia di analisi.
 3. Rimozione opzionale degli outlier spaziali.
-4. Calcolo del punteggio CGT di Rossmo sulla griglia.
-5. Integrazione opzionale di DEM, livelli di inclusione e di esclusione.
-6. Normalizzazione, classificazione e confronto del modello base con quello arricchito.
-7. Metriche analitiche: coefficiente di Gini, curva di Lorenz, hit score, area di ricerca.
+4. Calcolo sulla griglia del punteggio CGT di Rossmo o, in alternativa, di una funzione Journey-to-Crime (JTC).
+5. Integrazione opzionale di DEM, layer di inclusione e di esclusione.
+6. Normalizzazione, classificazione e confronto del modello Baseline con quello Enhanced.
+7. Metriche analitiche: coefficiente di Gini, curva di Lorenz, hit score, area di ricerca, Guess Distance.
 8. Visualizzazione su mappa interattiva ed esportazione in CSV o GeoJSON.
 
 L'interfaccia include tema chiaro/scuro, italiano e inglese, log di esecuzione, indicatore di avanzamento e annullamento dell'analisi.
 
-La tab **Guida** documenta scopo e limiti, procedura d'uso, riferimento per ogni scheda, formula di Rossmo e coefficiente di Gini, legenda della heatmap e interpretazione responsabile, bibliografia.
+La tab **Guida** documenta scopo e limiti, procedura d'uso, riferimento per ogni scheda, formule CGT e JTC, coefficiente di Gini, legenda della heatmap e interpretazione responsabile, bibliografia.
 
 ## Dati e parametri
 
-I dati obbligatori sono le localizzazioni dei crimini in formato CSV; la griglia personalizzata è facoltativa. Se non viene fornita, l'applicazione la genera dall'area di analisi.
+I dati obbligatori sono i luoghi del crimine in formato CSV. Sono facoltativi l'anchor point noto (CSV, GeoJSON o coordinate manuali), usato solo per valutare il risultato, e la griglia personalizzata: se non viene fornita, l'applicazione la genera dall'area di analisi.
 
-I parametri configurabili includono CRS di input e analisi, risoluzione della griglia, parametri di Rossmo `f`, `g`, `k`, zona buffer `B`, outlier e motore di calcolo. Sono disponibili un'implementazione NumPy vettorizzata e una di riferimento basata su cicli.
+I parametri configurabili includono CRS di input e analisi, risoluzione della griglia e outlier; per il CGT i parametri di Rossmo `f`, `g`, `k`, la zona buffer `B` e il motore di calcolo; per il JTC la funzione di distanza e i suoi parametri. Per il CGT sono disponibili un'implementazione NumPy vettorizzata e una di riferimento basata su cicli.
 
-I livelli opzionali comprendono dati altimetrici/DEM, aree di inclusione (per esempio zone residenziali) e di esclusione (per esempio parchi o cimiteri), trasformati in pesi spaziali e combinati con la superficie CGT.
+I layer opzionali comprendono dati altimetrici/DEM, aree di inclusione (per esempio zone residenziali) e di esclusione (per esempio parchi o cimiteri), trasformati in pesi spaziali e combinati con la superficie baseline, CGT o JTC.
+
+## Modelli Journey-to-Crime
+
+La superficie baseline può essere calcolata con il CGT di Rossmo (predefinito) o con una di cinque funzioni JTC pubblicate da Levine (2013, *CrimeStat IV*, [capitolo 13](https://nij.ojp.gov/library/publications/journey-crime-estimation-crimestat-iv-spatial-statistics-program-analysis)): esponenziale negativa, normale, esponenziale negativa troncata, lognormale, lineare. Le distanze JTC sono miglia geodetiche WGS84 e non dipendono dal CRS di analisi.
+
+I parametri predefiniti derivano dalla contea di Baltimore e non sono universali. MIDNA implementa le equazioni pubblicate; l'equivalenza numerica con l'eseguibile CrimeStat non è stata dimostrata. L'applicazione dei layer ambientali a una superficie JTC è un'estensione di MIDNA, non trattata nell'articolo collegato.
 
 ## Riproducibilità
 
@@ -56,11 +62,17 @@ g = 8
 
 I valori predefiniti dell'applicazione sono invece `f = 1.2` e `g = 1.2`, come adottati dall'implementazione open source [`rgeoprofile`](https://rdrr.io/cran/rgeoprofile/man/cgt_profile.html). Entrambe le impostazioni sono modificabili nell'interfaccia.
 
+`rgeoprofile` descrive questi valori come raccomandati da Rossmo (1995), ma è stato individuato solo dopo la pubblicazione: per questo i valori **non sono stati usati nello studio originale**. I test di sensibilità svolti durante lo sviluppo indicano comunque che i risultati principali dell'analisi pubblicata restano coerenti con `f = 1.2` e `g = 1.2`.
+
+Quando gli outlier spaziali vengono mantenuti, questi valori migliorano sensibilmente la performance del modello Baseline senza layer ambientali, ma non annullano il contributo delle informazioni ambientali e di uso del suolo.
+
+Nel caso degli omicidi di Atlanta il modello Enhanced continua a superare il modello Baseline corrispondente per prioritizzazione dell'anchor point e area di ricerca, anche se il miglioramento è più contenuto. Con queste impostazioni l'effetto più forte del modello Enhanced riguarda la concentrazione complessiva della superficie geografica risultante.
+
 ## Privacy e CRS
 
 L'analisi viene elaborata localmente nel browser. Possono comunque essere effettuate normali richieste di rete per caricare l'applicazione, le librerie o le tessere cartografiche.
 
-Il CRS influenza direttamente le distanze del modello. Il valore predefinito, `EPSG:4326`, usa gradi angolari; per analisi rigorose è consigliabile scegliere un CRS proiettato adatto all'area geografica, ad esempio una zona UTM appropriata. Cambiando CRS possono cambiare graduatoria delle celle, unità e interpretazione del buffer `B`.
+Il CRS influenza direttamente le distanze del modello CGT. Il valore predefinito, `EPSG:4326`, usa gradi angolari; per analisi rigorose è consigliabile scegliere un CRS proiettato adatto all'area geografica, ad esempio una zona UTM appropriata. Cambiando CRS possono cambiare graduatoria delle celle, unità e interpretazione del buffer `B`. Le distanze JTC sono sempre in miglia geodetiche WGS84, ma il CRS di analisi determina comunque la geometria della griglia e può quindi influenzare anche la superficie JTC.
 
 ## Architettura
 
@@ -78,6 +90,14 @@ cd midna
 npm install
 npm run dev
 ```
+
+La mappa di sfondo usa le tessere CARTO, che richiedono una [chiave API](https://carto.com/basemaps/apikey). Inserisci la tua in un file `.env.local` nella cartella del progetto (escluso dal controllo versione):
+
+```text
+NEXT_PUBLIC_CARTO_API_KEY=la_tua_chiave
+```
+
+Senza chiave l'analisi funziona comunque, ma lo sfondo della mappa mostra la scritta "API KEY REQUIRED".
 
 Il server locale è disponibile su `http://localhost:3000`. Il comando `predev` prepara automaticamente gli asset Pyodide. Per una build di produzione:
 
@@ -97,9 +117,10 @@ npm run prepare:assets
 npm run test
 npm run test:e2e
 npm run test:golden
+npm run test:golden:all
 ```
 
-I comandi eseguono rispettivamente i test unitari Vitest, i test end-to-end Playwright e il confronto tra il motore NumPy ottimizzato e l'implementazione di riferimento.
+I comandi eseguono rispettivamente i test unitari Vitest, i test end-to-end Playwright, il confronto tra il motore NumPy ottimizzato e l'implementazione di riferimento, e l'insieme di tutte le verifiche di calcolo, compreso il controllo delle funzioni JTC rispetto ai valori di riferimento dello script da cui sono state adattate.
 
 ## Articolo collegato
 
@@ -117,7 +138,7 @@ I comandi eseguono rispettivamente i test unitari Vitest, i test end-to-end Play
 
 ### Valutazione metodologica indipendente
 
-Desideriamo ringraziare il **Dr René Gapert, Ricercatore Indipendente**, per l'**“revisione metodologica indipendente e verifica delle correzioni** di MIDNA e per il dettagliato feedback tecnico che ha contribuito a orientare i successivi miglioramenti metodologici e di riproducibilità.
+Desideriamo ringraziare il **Dr René Gapert, Ricercatore Indipendente**, per la **revisione metodologica indipendente e la verifica delle correzioni** di MIDNA e per il dettagliato feedback tecnico che ha contribuito a orientare i successivi miglioramenti metodologici e di riproducibilità.
 
 La revisione ha mostrato che, nelle condizioni di test considerate, l’implementazione convenzionale del modello Criminal Geographic Targeting (CGT) di MIDNA produce risultati estremamente vicini a quelli di un calcolo di riferimento sviluppato indipendentemente ed è numericamente stabile alle risoluzioni analizzate.
 
@@ -125,7 +146,7 @@ L'audit ha inoltre individuato diverse questioni metodologiche e di riproducibil
 
 Questi risultati hanno guidato successive revisioni di MIDNA, tra cui stati espliciti per gli anchor, reporting separato di Full-AOI ed Eligible-domain HSP, reporting dell'area eleggibile, avvisi per CRS geografici, una documentazione più chiara delle sensibilità del modello e ulteriori miglioramenti di robustezza e diagnostica.
 
-La revisione attesta la conformità dell'implementazione e la riproducibilità nelle condizioni testate; **non** costituisce una validazione predittiva generale, una certificazione operativa o una prova di superiorità predittiva rispetto ad altri metodi di geographic profiling.
+La revisione attesta la conformità dell'implementazione e la riproducibilità nelle condizioni testate; **non** costituisce una validazione predittiva generale, una certificazione operativa o una prova di superiorità predittiva rispetto ad altri metodi di geographic profiling. La revisione non riguarda i modelli Journey-to-Crime (JTC).
 
 ## Citazione
 
@@ -140,6 +161,20 @@ Per lavori accademici, citare lo studio associato:
   article = {18},
   year    = {2026},
   doi     = {10.1186/s40163-026-00278-w}
+}
+```
+
+Se si usano le funzioni JTC, citare anche:
+
+```bibtex
+@incollection{levine2013journey,
+  author    = {Levine, N.},
+  title     = {Journey-to-crime estimation},
+  booktitle = {CrimeStat IV: A spatial statistics program for the analysis of crime incident locations},
+  chapter   = {13},
+  publisher = {National Institute of Justice},
+  year      = {2013},
+  url       = {https://nij.ojp.gov/library/publications/journey-crime-estimation-crimestat-iv-spatial-statistics-program-analysis}
 }
 ```
 
