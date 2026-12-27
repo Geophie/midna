@@ -69,3 +69,14 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans), Arial, Helvetica, sans-serif;
 }
+
+/* Guide formulas. Named fonts first: with the bare "math" keyword Chrome on
+   Windows can pick a text font, and braces and brackets do not stretch. */
+math {
+  font-family: "Cambria Math", "STIX Two Math", math;
+}
+
+mtd {
+  padding: 0.25em 0.5em;
+  text-align: left;
+}

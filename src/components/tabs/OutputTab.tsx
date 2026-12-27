@@ -10,6 +10,7 @@ import { ExecutionLog } from "@/components/ExecutionLog";
 import { useAppStore } from "@/lib/store";
 import { useT } from "@/lib/i18n";
 import { Legend } from "@/components/MapPanel/Legend";
+import { describeJtcParams } from "@/lib/jtcModels";
 import { computeLegendBands, parseGridFeatureCollection, scoreKeyForView } from "@/lib/geoResult";
 
 export function OutputTab() {
@@ -34,6 +35,18 @@ export function OutputTab() {
         <p className="text-sm text-foreground-muted">
           {t("grid_cells_created", { n: result ? result.nCells : "—" })}
         </p>
+        {result && (
+          // From the result, not the form: the form may have changed since.
+          <p className="text-sm text-foreground-muted">
+            {t("result_model", { name: t(`model_${result.model}`) })}
+            {result.model !== "rossmo" && result.jtcParams && ` (${describeJtcParams(result.model, result.jtcParams)})`}
+          </p>
+        )}
+        {result?.boundaryDiagnostics?.edgePeakRatio === 1 && (
+          <p role="alert" className="mt-2 rounded-lg border border-amber-600 bg-amber-50 px-3 py-2 text-sm text-foreground dark:border-amber-400 dark:bg-amber-950/30">
+            {t("edge_peak_warning")}
+          </p>
+        )}
       </Card>
 
       <Card className="flex flex-col gap-3">

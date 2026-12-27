@@ -141,6 +141,13 @@ async def run(params, progress_cb):
 
     _validate_env_layers(params.get("layers", []))
 
+    model = params.get("model", "rossmo")
+    jtc_params = None
+    if model != "rossmo":
+        # Imported here so a Rossmo run never depends on the JTC module.
+        import core.jtc as jtc
+        jtc_params = jtc.modelParams(model, params.get("jtc"))
+
     # Checkpoint-based, like the desktop app's _set_progress: cancellation is
     # only observed between stages, never mid-computation and never after the
     # 0.85 checkpoint. Acceptable since that tail is fast; revisit only if it
@@ -226,15 +233,21 @@ async def run(params, progress_cb):
     crime_counts = joined.groupby("cell_id").size()
     grid_gdf["crime_count"] = grid_gdf["cell_id"].map(crime_counts).fillna(0).astype(int)
 
-    if params.get("b_auto", True):
+    # JTC has no buffer zone. Computing B anyway could abort a valid JTC run:
+    # automatic B is undefined when every crime has a coincident twin.
+    if jtc_params is not None:
+        b_value = None
+    elif params.get("b_auto", True):
         b_value = buffer_zone.computeBufferZone(crimes_xy_formula)
     else:
         b_value = params["b_value"]
 
-    # --- Step 3: Rossmo score -------------------------------------------------
-    if await should_cancel(0.35, "rossmo"):
+    # --- Step 3: baseline score (Rossmo CGT or one JTC model) -----------------
+    if await should_cancel(0.35, "rossmo" if jtc_params is None else "jtc"):
         return {"status": "cancelled"}
-    if params.get("engine", "numpy") == "numpy":
+    if jtc_params is not None:
+        scored_gdf = jtc.jtcSurface(grid_gdf, crimes_xy_formula, model, jtc_params)
+    elif params.get("engine", "numpy") == "numpy":
         scored_gdf = rossmo_numpy.rossmoNumpy(
             grid_gdf, crimes_xy_formula, b_value, params["f"], params["g"], params.get("k", 1.0)
         )
@@ -516,7 +529,9 @@ async def run(params, progress_cb):
 
     return {
         "status": "done",
-        "b": float(b_value),
+        "model": model,
+        "jtc_params": jtc_params,
+        "b": float(b_value) if b_value is not None else None,
         "n_cells": int(len(baseline_gdf)),
         "cells_x": None if grid_path else int(params["cells_x"]),
         "cells_y": None if grid_path else int(params["cells_y"]),

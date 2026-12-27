@@ -7,6 +7,7 @@ import { parseLocaleFloat } from "@/lib/parseLocaleFloat";
 import { getPyodideApi } from "@/lib/pyodideClient";
 import { DEFAULT_ANALYSIS_CRS, useAppStore } from "@/lib/store";
 import { useT } from "@/lib/i18n";
+import { JtcFields } from "@/components/JtcFields";
 import { Toggle } from "@/components/ui/Toggle";
 
 const inputClass =
@@ -19,6 +20,7 @@ const fallbackCrsState = (crs: string): CrsWarningState =>
 
 export function ParamsForm() {
   const t = useT();
+  const isJtc = useAppStore((s) => s.modelFamily === "jtc");
   const params = useAppStore((s) => s.params);
   const setParams = useAppStore((s) => s.setParams);
   const disabled = useAppStore((s) => s.status === "running" || s.status === "loading-engine");
@@ -87,17 +89,23 @@ export function ParamsForm() {
 
   return (
     <fieldset disabled={disabled} className="grid grid-cols-2 gap-4 text-sm">
-      <label className="flex flex-col gap-1">
-        {t("param_engine_label")}
-        <select className={inputClass} {...register("engine")}>
-          <option value="numpy">{t("engine_numpy")}</option>
-          <option value="loop">{t("engine_loop")}</option>
-        </select>
-        {engine === "loop" && (
-          <span className="text-xs text-foreground-muted">{t("engine_loop_warning")}</span>
-        )}
-      </label>
-      <div />
+      {isJtc ? (
+        <JtcFields values={watched} register={register} setValue={setValue} inputClass={inputClass} />
+      ) : (
+        <>
+          <label className="flex flex-col gap-1">
+            {t("param_engine_label")}
+            <select className={inputClass} {...register("engine")}>
+              <option value="numpy">{t("engine_numpy")}</option>
+              <option value="loop">{t("engine_loop")}</option>
+            </select>
+            {engine === "loop" && (
+              <span className="text-xs text-foreground-muted">{t("engine_loop_warning")}</span>
+            )}
+          </label>
+          <div />
+        </>
+      )}
       <label className="flex flex-col gap-1">
         {t("lat_col")}
         <input className={inputClass} {...register("latCol")} />
@@ -114,7 +122,8 @@ export function ParamsForm() {
         {t("crs_output")}
         <input className={inputClass} {...register("analysisCrs")} />
       </label>
-      {crsWarningState === "geographic" && (
+      {/* JTC distances are geodesic in any CRS, so the warning is Rossmo-only. */}
+      {!isJtc && crsWarningState === "geographic" && (
         <div role="alert" className="col-span-2 rounded-lg border border-amber-600 bg-amber-50 px-3 py-2 text-sm text-foreground dark:border-amber-400 dark:bg-amber-950/30">
           <p className="font-medium">{t("crs_geographic_warning_title")}</p>
           <p>{t("crs_geographic_warning_body")}</p>
@@ -153,51 +162,55 @@ export function ParamsForm() {
           {...register("aoiPaddingPct", { setValueAs: parseLocaleFloat })}
         />
       </label>
-      <label className="flex flex-col gap-1">
-        {t("param_f")}
-        <input
-          type="text"
-          inputMode="decimal"
-          className={inputClass}
-          {...register("f", { setValueAs: parseLocaleFloat })}
-        />
-      </label>
-      <label className="flex flex-col gap-1">
-        {t("param_g")}
-        <input
-          type="text"
-          inputMode="decimal"
-          className={inputClass}
-          {...register("g", { setValueAs: parseLocaleFloat })}
-        />
-      </label>
-      <label className="flex flex-col gap-1">
-        {t("param_k")}
-        <input
-          type="text"
-          inputMode="decimal"
-          className={inputClass}
-          {...register("k", { setValueAs: parseLocaleFloat })}
-        />
-      </label>
-      <div className="mt-6 flex items-center">
-        <Toggle
-          checked={bAuto}
-          onChange={(checked) => setValue("bAuto", checked, { shouldValidate: true })}
-          disabled={disabled}
-          label={t("b_auto_label")}
-        />
-      </div>
-      {!bAuto && (
-        <label className="flex flex-col gap-1">
-          {t("b_manual_label")}
-          <input
-            type="text"
-            inputMode="decimal"
-            className={inputClass}
-            {...register("bValue", { setValueAs: parseLocaleFloat })}
-          />
-        </label>
+      {!isJtc && (
+        <>
+          <label className="flex flex-col gap-1">
+            {t("param_f")}
+            <input
+              type="text"
+              inputMode="decimal"
+              className={inputClass}
+              {...register("f", { setValueAs: parseLocaleFloat })}
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            {t("param_g")}
+            <input
+              type="text"
+              inputMode="decimal"
+              className={inputClass}
+              {...register("g", { setValueAs: parseLocaleFloat })}
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            {t("param_k")}
+            <input
+              type="text"
+              inputMode="decimal"
+              className={inputClass}
+              {...register("k", { setValueAs: parseLocaleFloat })}
+            />
+          </label>
+          <div className="mt-6 flex items-center">
+            <Toggle
+              checked={bAuto}
+              onChange={(checked) => setValue("bAuto", checked, { shouldValidate: true })}
+              disabled={disabled}
+              label={t("b_auto_label")}
+            />
+          </div>
+          {!bAuto && (
+            <label className="flex flex-col gap-1">
+              {t("b_manual_label")}
+              <input
+                type="text"
+                inputMode="decimal"
+                className={inputClass}
+                {...register("bValue", { setValueAs: parseLocaleFloat })}
+              />
+            </label>
+          )}
+        </>
       )}
       <div className="mt-2 flex items-center">
         <Toggle

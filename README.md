@@ -8,9 +8,9 @@
 
 🇮🇹 [Versione italiana](README.it.md)
 
-A browser-based application for Criminal Geographic Targeting (CGT) using Rossmo's model, with optional environmental and land-use spatial layers.
+A browser-based geographic-profiling application implementing Rossmo's Criminal Geographic Targeting (CGT) model and five Journey-to-Crime (JTC) distance functions, with optional environmental and land-use spatial layers.
 
-MIDNA generates a geographic prioritization surface from a set of crime locations, helping identify areas in which an offender's anchor point may be more likely to be located. The baseline CGT model can be enhanced using additional spatial information such as elevation, inclusion zones, and exclusion zones.
+MIDNA generates a geographic prioritization surface from a set of crime locations, helping identify areas in which an offender's anchor point may be more likely to be located. The baseline surface, computed with CGT or JTC, can be enhanced using additional spatial information such as elevation, inclusion zones, and exclusion zones.
 
 The complete analysis pipeline runs directly in the browser through [Pyodide](https://pyodide.org/). Uploaded crime and spatial data are processed locally in the user's browser and are not sent to an application backend.
 
@@ -33,8 +33,8 @@ MIDNA provides an interactive workflow for geographic profiling:
 2. Define the area of interest (AOI).
 3. Generate an analysis grid automatically or provide a custom grid.
 4. Optionally identify and remove statistical spatial outliers.
-5. Compute Rossmo's Criminal Geographic Targeting score across the analysis area.
-6. Optionally enhance the baseline model with environmental and land-use layers:
+5. Compute a baseline score across the analysis area with Rossmo's Criminal Geographic Targeting (CGT) model or one of five Journey-to-Crime (JTC) functions.
+6. Optionally enhance the baseline surface with environmental and land-use layers:
    - Digital Elevation Model (DEM)
    - inclusion layers, such as residential areas
    - exclusion layers, such as parks or cemeteries
@@ -44,6 +44,7 @@ MIDNA provides an interactive workflow for geographic profiling:
    - Lorenz curve
    - hit score percentage
    - search area
+   - guess distance
 9. Compare baseline and enhanced models against a known anchor point when available.
 10. Visualize the results through an interactive map.
 11. Export analysis results as CSV or GeoJSON.
@@ -61,6 +62,7 @@ Upload the data required for the analysis.
 The application accepts:
 
 - crime locations in CSV format
+- an optional known anchor point (CSV, GeoJSON, or manual coordinates), used only to evaluate the result
 - an optional custom analysis grid
 
 If no custom grid is provided, MIDNA can generate one automatically from the analysis area.
@@ -71,21 +73,19 @@ Configure the geographic profiling model and analysis settings, including:
 
 - analysis CRS
 - grid resolution
-- Rossmo parameters `f`, `g`, and `k`
-- buffer-zone parameter `B`
-- automatic or manual buffer-zone configuration
+- for CGT: Rossmo parameters `f`, `g`, and `k`, buffer-zone parameter `B` (automatic or manual), and computation engine
+- for JTC: one of five distance functions (negative exponential, normal, truncated negative exponential, lognormal, linear) and its parameters
 - spatial outlier removal
 - outlier threshold
-- computation engine
 
-Two computation engines are available:
+Two computation engines are available for CGT:
 
 - vectorized NumPy implementation
 - reference loop implementation
 
 ### Layers
 
-Optional spatial layers can be added to enhance the baseline CGT surface.
+Optional spatial layers can be added to enhance the baseline CGT or JTC surface.
 
 Supported categories include:
 
@@ -111,12 +111,13 @@ Available outputs include:
 - Lorenz curve
 - hit score percentage
 - search-area metrics
+- guess distance
 - CSV export
 - GeoJSON export
 
 ### Help
 
-The Guide tab documents: purpose and limitations, getting started, per-tab reference (Input, Parameters, Layers, Output), the Rossmo formula and Gini coefficient, heatmap legend and responsible interpretation, and the methodological references.
+The Guide tab documents: purpose and limitations, getting started, per-tab reference (Input, Parameters, Layers, Output), the CGT and JTC formulas, the Gini coefficient, the heatmap legend and responsible interpretation, and the methodological references.
 
 ---
 
@@ -204,6 +205,14 @@ The browser may still perform ordinary network requests required to load the app
 
 ---
 
+## Journey-to-Crime models
+
+The baseline surface can be computed with Rossmo's CGT (default) or with one of five JTC distance functions published by Levine (2013, *CrimeStat IV*, [chapter 13](https://nij.ojp.gov/library/publications/journey-crime-estimation-crimestat-iv-spatial-statistics-program-analysis)). JTC distances are WGS84 geodesic miles and do not depend on the analysis CRS.
+
+The default parameters derive from Baltimore County and are not universal. MIDNA implements the published equations; numerical equivalence with the CrimeStat executable has not been established. Applying environmental layers to a JTC surface is a MIDNA extension not covered by the related paper.
+
+---
+
 ## CRS and distance considerations
 
 The selected Coordinate Reference System (CRS) affects the distance calculations used by Rossmo's model.
@@ -225,6 +234,8 @@ Consequently:
 - changing the CRS may change grid-cell rankings
 - the unit and interpretation of the buffer-zone parameter `B` changes
 - rigorous analyses should use a CRS appropriate to the geographic area being studied
+
+JTC distances are always WGS84 geodesic miles, so these unit effects do not apply to them. The analysis CRS still determines the grid geometry, and can therefore still affect the resulting JTC surface.
 
 CRS selection should therefore be considered part of the analytical methodology rather than merely a visualization setting.
 
@@ -309,6 +320,12 @@ Checks the consistency of the optimized NumPy engine against the reference loop 
 
 This provides an additional safeguard that performance optimizations do not unintentionally alter the analytical results.
 
+```bash
+npm run test:golden:all
+```
+
+Runs every computational check, including a check of the JTC functions against reference values from the script they were adapted from.
+
 ---
 
 ## Development
@@ -334,6 +351,14 @@ Install dependencies:
 ```bash
 npm install
 ```
+
+The base map uses CARTO tiles, which require an [API key](https://carto.com/basemaps/apikey). Add yours to a `.env.local` file in the project root (excluded from version control):
+
+```text
+NEXT_PUBLIC_CARTO_API_KEY=your_key
+```
+
+Without a key the analysis still runs, but the map background shows an "API KEY REQUIRED" placeholder.
 
 Start the development environment:
 
@@ -406,7 +431,7 @@ The audit also identified a number of methodological and reproducibility issues 
 
 These findings informed subsequent revisions to MIDNA, including explicit anchor states, separate Full-AOI and Eligible-domain HSP reporting, eligible-area reporting, geographic-CRS warnings, clearer documentation of model sensitivities, and additional robustness and diagnostic improvements.
 
-The review establishes implementation conformance and reproducibility under the tested conditions; it does **not** constitute general predictive validation, operational certification, or evidence of predictive superiority over other geographic-profiling methods.
+The review establishes implementation conformance and reproducibility under the tested conditions; it does **not** constitute general predictive validation, operational certification, or evidence of predictive superiority over other geographic-profiling methods. The review does not cover the Journey-to-Crime (JTC) models.
 
 ---
 
@@ -423,6 +448,20 @@ If MIDNA is used in academic work, please cite the underlying research:
   article = {18},
   year    = {2026},
   doi     = {10.1186/s40163-026-00278-w}
+}
+```
+
+If the JTC functions are used, please also cite:
+
+```bibtex
+@incollection{levine2013journey,
+  author    = {Levine, N.},
+  title     = {Journey-to-crime estimation},
+  booktitle = {CrimeStat IV: A spatial statistics program for the analysis of crime incident locations},
+  chapter   = {13},
+  publisher = {National Institute of Justice},
+  year      = {2013},
+  url       = {https://nij.ojp.gov/library/publications/journey-crime-estimation-crimestat-iv-spatial-statistics-program-analysis}
 }
 ```
 

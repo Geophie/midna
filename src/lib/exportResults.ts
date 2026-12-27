@@ -55,7 +55,7 @@ function downloadText(fileName: string, content: string, mimeType = "text/plain"
   URL.revokeObjectURL(url);
 }
 
-export function exportCsv(result: RunResult, baseName = "rossmo_ranking") {
+export function exportCsv(result: RunResult, baseName = `${result.model}_ranking`) {
   const { csv, csvt, prj } = buildCsvExport(result);
   downloadText(`${baseName}.csv`, csv, "text/csv");
   downloadText(`${baseName}.csvt`, csvt);

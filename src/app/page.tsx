@@ -5,6 +5,7 @@ import { IoCloudUploadOutline, IoSettingsOutline, IoLayersOutline, IoBarChartOut
 import * as Comlink from "comlink";
 import { useCallback, useEffect } from "react";
 import { AppShell } from "@/components/AppShell";
+import { ModelSelector } from "@/components/ModelSelector";
 import { RunBar } from "@/components/RunBar";
 import { InputTab } from "@/components/tabs/InputTab";
 import { ParametriTab } from "@/components/tabs/ParametriTab";
@@ -13,7 +14,7 @@ import { OutputTab } from "@/components/tabs/OutputTab";
 import { HelpTab } from "@/components/tabs/HelpTab";
 import type { TabDef } from "@/components/ui/TabNav";
 import { getPyodideApi } from "@/lib/pyodideClient";
-import { paramsSchema } from "@/lib/paramsSchema";
+import { paramsSchemaFor } from "@/lib/paramsSchema";
 import { validateEnvWeights } from "@/lib/validateEnvWeights";
 import { useT } from "@/lib/i18n";
 import { useAppStore } from "@/lib/store";
@@ -38,6 +39,7 @@ export default function Home() {
   const activeTab = useAppStore((s) => s.activeTab);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
   const csvText = useAppStore((s) => s.csvText);
+  const modelFamily = useAppStore((s) => s.modelFamily);
   const params = useAppStore((s) => s.params);
   const layers = useAppStore((s) => s.layers);
   const anchorFileName = useAppStore((s) => s.anchorFileName);
@@ -63,7 +65,7 @@ export default function Home() {
   const handleRun = useCallback(async () => {
     if (!csvText) return;
 
-    const parsedParams = paramsSchema.safeParse(params);
+    const parsedParams = paramsSchemaFor(modelFamily).safeParse(params);
     if (!parsedParams.success) {
       const code = parsedParams.error.issues[0]?.message ?? "";
       alert(t(code));
@@ -117,6 +119,8 @@ export default function Home() {
           cellsX: params.cellsX,
           cellsY: params.cellsY,
           aoiPaddingPct: params.aoiPaddingPct,
+          model: modelFamily === "jtc" ? params.jtcModel : "rossmo",
+          jtc: params.jtc,
           f: params.f,
           g: params.g,
           k: params.k,
@@ -144,10 +148,14 @@ export default function Home() {
         setResult(outcome, params.analysisCrs);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      // Python errors arrive as a whole traceback; when the last line is one of
+      // the pipeline's own error keys, keep just the key so it gets translated.
+      const message = err instanceof Error ? err.message : String(err);
+      setError(message.match(/ValueError: (error_\w+)\s*$/)?.[1] ?? message);
     }
   }, [
     csvText,
+    modelFamily,
     params,
     layers,
     anchorFileName,
@@ -179,6 +187,7 @@ export default function Home() {
       onMapPanelVisibleChange={setMapPanelVisible}
       mapPanel={<MapPanel />}
     >
+      <ModelSelector disabled={isBusy} />
       <RunBar
         status={status}
         progressFrac={progressFrac}
