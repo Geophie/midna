@@ -30,6 +30,7 @@ async function main() {
 import json, sys
 import numpy as np
 import geopandas as gpd
+from pyproj import Geod
 from shapely.geometry import Point, box
 for p in ("/", "/webcore"):
     if p not in sys.path:
@@ -71,10 +72,9 @@ geographic = gpd.GeoDataFrame(
     {"score": [1.0], "rank": [1]}, geometry=[box(12, 45, 12.01, 45.01)], crs="EPSG:4326"
 )
 geographic_anchor = Point(12.02, 45.005)
-metric = geographic.to_crs(geographic.estimate_utm_crs())
-metric_anchor = gpd.GeoSeries([geographic_anchor], crs=geographic.crs).to_crs(metric.crs).iloc[0]
 out["geographic_reported"] = computeHitScore(geographic, geographic_anchor)["distance_to_nearest_cell_m"]
-out["geographic_expected_m"] = float(metric.geometry.distance(metric_anchor).min())
+# The nearest point is due west, on the cell's eastern edge.
+out["geographic_expected_m"] = Geod(ellps="WGS84").inv(12.01, 45.005, 12.02, 45.005)[2]
 
 cases = {
     "AAAA": np.array([[0, 0], [0, 0], [0, 0], [0, 0]], dtype=float),
@@ -127,13 +127,13 @@ json.dumps(out)
   if (JSON.stringify(result.nonfinite_ranks) !== JSON.stringify([1, 2, 3])) {
     fail(`non-finite fallback ranks changed: ${JSON.stringify(result.nonfinite_ranks)}`);
   }
-  if (result.projected_outside.distance_to_nearest_cell_m !== 150) {
+  if (Math.abs(result.projected_outside.distance_to_nearest_cell_m - 150) > 1e-3) {
     fail(`projected footprint distance: ${result.projected_outside.distance_to_nearest_cell_m}`);
   }
   if (result.projected_inside.distance_to_nearest_cell_m !== 0) {
     fail(`contained non-centroid distance: ${result.projected_inside.distance_to_nearest_cell_m}`);
   }
-  if (Math.abs(result.geographic_reported - result.geographic_expected_m) > 1e-8 || result.geographic_reported < 100) {
+  if (Math.abs(result.geographic_reported - result.geographic_expected_m) > 1e-3 || result.geographic_reported < 100) {
     fail(`geographic metric distance: ${JSON.stringify(result)}`);
   }
   for (const name of ["AAAA", "AACC"]) {

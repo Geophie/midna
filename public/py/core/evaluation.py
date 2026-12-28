@@ -2,19 +2,25 @@ import numpy as np
 import geopandas as gpd
 from shapely.geometry import Point
 
-_METRIC_UNITS = {"metre", "meter"}
+_ORIGIN = Point(0, 0)
 
 
-def _metricView(gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
-    """Returns gdf in a metre-based CRS so `.distance()` yields metres and
-    `.area` yields m^2. Geographic CRSs *and* projected CRSs whose linear unit
-    is not the metre (e.g. US survey-foot State Plane zones) are reprojected to
-    their local UTM zone; a CRS already in metres is returned unchanged."""
-    crs = gdf.crs
-    if crs is None:
-        return gdf
-    already_metric = not crs.is_geographic and {ax.unit_name for ax in crs.axis_info} <= _METRIC_UNITS
-    return gdf if already_metric else gdf.to_crs(gdf.estimate_utm_crs())
+def _groundView(gdf: gpd.GeoDataFrame, projection: str, centre: Point) -> gpd.GeoSeries:
+    """Returns gdf's cells reprojected around `centre`, which lands on _ORIGIN,
+    so that they measure the ground: "laea" keeps every area true (m^2), "aeqd"
+    every distance from `centre` geodesic (m).
+
+    `centre` is in gdf's CRS. Its centroid is used, because an anchor file may
+    hold a MultiPoint or a polygon. The analysis CRS is never
+    measured directly, even when its unit is the metre: EPSG:3857 stretches
+    lengths by 1 / cos(latitude)."""
+    lonlat = gpd.GeoSeries([centre.centroid], crs=gdf.crs).to_crs("EPSG:4326").iloc[0]
+    return gdf.geometry.to_crs(f"+proj={projection} +lat_0={lonlat.y} +lon_0={lonlat.x} +datum=WGS84 +units=m")
+
+
+def _cellAreas(gdf: gpd.GeoDataFrame) -> np.ndarray:
+    """Ground area of each cell, in m^2."""
+    return _groundView(gdf, "laea", gdf.geometry.iloc[0].centroid).area.to_numpy(dtype=float)
 
 
 def computeHitScore(gridGdf: gpd.GeoDataFrame, anchorPoint: Point, scoreCol: str = "score") -> dict:
@@ -36,29 +42,19 @@ def computeHitScore(gridGdf: gpd.GeoDataFrame, anchorPoint: Point, scoreCol: str
     if gridGdf.empty:
         raise ValueError("Cannot evaluate hit score on an empty grid.")
 
-    # Distances/areas must be in metres regardless of the analysis CRS's unit.
-    metricGdf = _metricView(gridGdf)
-    if gridGdf.crs is not None and str(metricGdf.crs) != str(gridGdf.crs):
-        metricAnchor = (
-            gpd.GeoDataFrame(geometry=[anchorPoint], crs=gridGdf.crs).to_crs(metricGdf.crs).geometry.iloc[0]
-        )
-    else:
-        metricAnchor = anchorPoint
-
-    contained = metricGdf[metricGdf.geometry.covers(metricAnchor)]
+    # Cell edges are straight in the analysis CRS, so containment is tested there.
+    contained = gridGdf[gridGdf.geometry.covers(anchorPoint)]
     is_contained = not contained.empty
 
     if is_contained:
-        centDists = contained.geometry.centroid.distance(metricAnchor)
-        nearestIdx = centDists.idxmin()
+        nearestIdx = _groundView(contained, "aeqd", anchorPoint).centroid.distance(_ORIGIN).idxmin()
         distance = 0.0
     else:
-        # This metric-CRS diagnostic is the minimum distance to a grid-cell
+        # This ground-distance diagnostic is the minimum distance to a grid-cell
         # footprint, not to a cell centroid. An outside anchor has no anchor cell,
         # so it must not inherit the nearest cell's score, rank, HSP, or
         # home-guess distance.
-        distances = metricGdf.geometry.distance(metricAnchor)
-        distance = float(np.float64(distances.min()))  # type: ignore
+        distance = float(_groundView(gridGdf, "aeqd", anchorPoint).distance(_ORIGIN).min())
         return {
             "is_contained": False,
             "anchor_cell_idx": None,
@@ -73,7 +69,7 @@ def computeHitScore(gridGdf: gpd.GeoDataFrame, anchorPoint: Point, scoreCol: str
     anchorScore = float(np.float64(gridGdf.loc[nearestIdx, scoreCol]))  # type: ignore
     anchorRank = int(np.int64(gridGdf.loc[nearestIdx, "rank"]))  # type: ignore
     topIdx = gridGdf["rank"].idxmin()
-    homeGuessDistance = float(metricGdf.geometry.centroid.loc[topIdx].distance(metricAnchor))  # type: ignore
+    homeGuessDistance = float(_groundView(gridGdf.loc[[topIdx]], "aeqd", anchorPoint).centroid.distance(_ORIGIN).iloc[0])
     hsp = float((gridGdf[scoreCol] >= anchorScore).sum() / len(gridGdf) * 100)
 
     return {
@@ -118,8 +114,7 @@ def computeSearchArea(gridGdf: gpd.GeoDataFrame, anchorScore: float | None, scor
     priorityCells = gridGdf[gridGdf[scoreCol] >= anchorScore]
     if priorityCells.empty:
         return {"n_priority_cells": 0, "search_area_km2": 0.0, "total_cells": len(gridGdf), "hit_score_pct": 0.0}
-    areaCells = _metricView(priorityCells)
-    areaKm2 = float(areaCells.geometry.area.sum() / 1e6)
+    areaKm2 = float(_cellAreas(priorityCells).sum() / 1e6)
 
     return {
         "n_priority_cells": len(priorityCells),
@@ -179,10 +174,9 @@ def computeEligibleMetrics(
             )
     n_elig = int(elig.sum())
 
-    # Area-based fraction: reuse the exact metre-CRS view computeSearchArea
-    # uses, so a geographic analysis CRS never contributes square degrees and
+    # Area-based fraction: same ground areas as computeSearchArea, so
     # unequal-area (custom-grid) cells are weighted by real area, not count.
-    areas = _metricView(gridGdf).geometry.area.to_numpy(dtype=float)
+    areas = _cellAreas(gridGdf)
     total_area = float(areas.sum())
     if total_area > 0:
         eligible_area = float(areas[elig].sum())
@@ -252,9 +246,8 @@ if __name__ == "__main__":
     em = computeEligibleMetrics(g10, anchorScore=7.0, eligibleMask=elig10, scoreCol="score")
     assert em["eligible_cells"] == 4 and em["total_cells"] == 10, em
     assert abs(em["eligible_hit_score_pct"] - 50.0) < 1e-9, em
-    # ~0.4 for 4/10 nominally-equal cells; not exactly 0.4 because the metre-CRS
-    # reprojection gives each cell a slightly different true area — which is the
-    # point: this is an AREA fraction, not a cell count.
+    # ~0.4 for 4/10 cells of the same size in degrees: this is a ground-AREA
+    # fraction, not a cell count.
     assert abs(em["eligible_area_fraction"] - 0.4) < 2e-3, em
 
     # All-eligible invariant: eligible HSP == full-AOI HSP, fraction == 1.0.

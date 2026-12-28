@@ -77,10 +77,11 @@ json.dumps({
   }
 
   const valid = result.primitive_inside;
-  if (!(valid.is_contained && valid.anchor_score === 1 && valid.anchor_rank === 2 && valid.hit_score_pct === 100 && valid.home_guess_distance_m === 100)) {
+  if (!(valid.is_contained && valid.anchor_score === 1 && valid.anchor_rank === 2 && valid.hit_score_pct === 100 && Math.abs(valid.home_guess_distance_m - 100) < 1e-3)) {
     fail(`inside primitive metrics changed: ${JSON.stringify(valid)}`);
   }
-  if (result.search_inside.search_area_km2 !== 0.02 || result.search_inside.n_priority_cells !== 2) {
+  // Ground area: on the equator an EPSG:3857 metre is 1 m east-west, 0.9933 m north-south.
+  if (Math.abs(result.search_inside.search_area_km2 - 0.019866) > 1e-6 || result.search_inside.n_priority_cells !== 2) {
     fail(`inside primitive search-area inputs changed: ${JSON.stringify(result.search_inside)}`);
   }
 

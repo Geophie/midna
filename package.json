@@ -25,7 +25,8 @@
     "test:golden:envweight": "node tests/golden/env-weight-strict.mjs",
     "test:golden:dembands": "node tests/golden/dem-extra-bands.mjs",
     "test:golden:jtc": "node tests/golden/jtc-models.mjs",
-    "test:golden:all": "npm run test:golden && npm run test:golden:enhanced && npm run test:golden:normalize && npm run test:golden:csv && npm run test:golden:aoi && npm run test:golden:crs && npm run test:golden:eligible && npm run test:golden:hillside && npm run test:golden:minor && npm run test:golden:outside-aoi && npm run test:golden:envweight && npm run test:golden:dembands && npm run test:golden:jtc"
+    "test:golden:ground": "node tests/golden/ground-metrics.mjs",
+    "test:golden:all": "npm run test:golden && npm run test:golden:enhanced && npm run test:golden:normalize && npm run test:golden:csv && npm run test:golden:aoi && npm run test:golden:crs && npm run test:golden:eligible && npm run test:golden:hillside && npm run test:golden:minor && npm run test:golden:outside-aoi && npm run test:golden:envweight && npm run test:golden:dembands && npm run test:golden:jtc && npm run test:golden:ground"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.4.0",
